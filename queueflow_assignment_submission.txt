@@ -1,0 +1,51 @@
+================================================================================
+QUEUING APPLICATION ASSIGNMENT SUBMISSION (GEMINI & CHATGPT)
+================================================================================
+
+Team Members: Steven Ou [Add any teammate names here]
+Due Date: December 8, 2026
+
+--------------------------------------------------------------------------------
+1. LIVE APPLICATION LINKS
+--------------------------------------------------------------------------------
+Gemini Application (QueueFlow Studio — Live Queue & Rush Hour Simulator):
+https://steven-ou.github.io/queueflow/
+
+ChatGPT Application (QueueFlow — Smart Queue Management v1.0):
+[Insert your second GitHub Pages link here, e.g., https://steven-ou.github.io/queueflow/chatgpt.html]
+
+--------------------------------------------------------------------------------
+2. GEMINI — PROMPT & INSTRUCTIONS USED
+--------------------------------------------------------------------------------
+LLM Used: Google Gemini
+
+User Prompt Given to Gemini:
+"Now its ur turn LOLOOLOLOL, i asked chatgpt to make me a website and it made me that, and i would need u to decorate a better one and even more cool one, that might be related to anything in this world that would hook in an user!"
+(Attached the original ChatGPT QueueFlow HTML file as reference.)
+
+Design & Feature Instructions Implemented by Gemini:
+- Build a single-file, zero-dependency HTML/CSS/JS web application ready for GitHub Pages.
+- Upgrade the UI to a dark-mode, glassmorphic "command center" aesthetic with an animated dot-grid background and LED split-flap "Now Serving" marquee.
+- Add 4 instant-switch World Themes (Cyber Café, Spaceport Customs, Neon Nightclub, Arcade Diner) that dynamically change colors, service categories, counter names, and guest personas.
+- Include an interactive Live Service Floor with 3 service counters (Standard, Express, and VIP Priority) featuring animated SVG progress rings and keyboard shortcuts (1, 2, 3, Space, R).
+- Add a 60-second "Rush Hour" mini-game mode with escalating guest arrivals, patience bars, combo multipliers, a "Free Refreshments" power-up, and an end-of-shift Efficiency Grade (S/A/B/C).
+- Integrate a real-time HTML5 Canvas telemetry chart tracking queue length and throughput, plus synthesized Web Audio API sound effects (ding-dong chime, combo tones, mute toggle).
+
+--------------------------------------------------------------------------------
+3. CHATGPT — PROMPT & INSTRUCTIONS USED
+--------------------------------------------------------------------------------
+LLM Used: OpenAI ChatGPT
+
+Prompt / Instructions Given to ChatGPT:
+[Paste the prompt/instructions from your existing QueueFlow_LLM_Prompt_and_Instructions.txt file here]
+
+Key Features of the ChatGPT Version:
+- Clean, light-mode static single-file queue manager (QueueFlow v1.0).
+- Customer registration form with service selection (General Service, Customer Support, Payments, Technical Assistance, Appointments).
+- Live waiting list with queue numbers, "Call Next Customer" button, estimated wait time calculator (5 minutes per customer), and queue reset functionality.
+
+--------------------------------------------------------------------------------
+4. QUICK COMPARISON (FOR DISCUSSION TAB)
+--------------------------------------------------------------------------------
+- ChatGPT delivered a clean, straightforward, traditional queue management dashboard focused on simplicity and clarity.
+- Gemini transformed the concept into an interactive, gamified queuing simulator ("QueueFlow Studio") with multi-counter routing, VIP priority lanes, switchable world themes, live telemetry charts, synthesized audio, and a 60-second Rush Hour challenge to hook users.
