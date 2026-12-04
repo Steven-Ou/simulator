@@ -1,0 +1,2344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QueueFlow Studio — Live Queue &amp; Rush Hour Simulator</title>
+<style>
+  /* ==========================================================================
+     DESIGN TOKENS & THEME VARIABLES
+     ========================================================================== */
+  :root {
+    --bg-base: #080c14;
+    --bg-panel: rgba(13, 20, 34, 0.72);
+    --bg-panel-solid: #0e1626;
+    --bg-elevated: rgba(22, 33, 54, 0.85);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-bright: rgba(255, 255, 255, 0.16);
+    --text-main: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+
+    /* Core Neon Palette */
+    --cyan: #00f0ff;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --magenta: #ff2e93;
+    --violet: #a855f7;
+    --danger: #ef4444;
+
+    /* Dynamic World Theme Accents (Default: Cyber Café) */
+    --accent: #00f0ff;
+    --accent-2: #10b981;
+    --accent-glow: rgba(0, 240, 255, 0.25);
+    --accent-bg: rgba(0, 240, 255, 0.1);
+
+    --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    --radius-sm: 10px;
+    --radius-md: 16px;
+    --radius-lg: 22px;
+  }
+
+  /* Theme Overrides */
+  body[data-theme="space"] {
+    --accent: #a855f7;
+    --accent-2: #00f0ff;
+    --accent-glow: rgba(168, 85, 247, 0.3);
+    --accent-bg: rgba(168, 85, 247, 0.12);
+  }
+  body[data-theme="club"] {
+    --accent: #ff2e93;
+    --accent-2: #f59e0b;
+    --accent-glow: rgba(255, 46, 147, 0.3);
+    --accent-bg: rgba(255, 46, 147, 0.12);
+  }
+  body[data-theme="diner"] {
+    --accent: #f59e0b;
+    --accent-2: #ff2e93;
+    --accent-glow: rgba(245, 158, 11, 0.28);
+    --accent-bg: rgba(245, 158, 11, 0.12);
+  }
+
+  /* ==========================================================================
+     BASE & ANIMATED DOT-GRID BACKGROUND
+     ========================================================================== */
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-base);
+    color: var(--text-main);
+    min-height: 100vh;
+    overflow-x: hidden;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Animated ambient dot grid & glow */
+  .bg-grid {
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+    background-size: 28px 28px;
+    animation: gridDrift 40s linear infinite;
+  }
+
+  .bg-glow {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 15% 10%, var(--accent-glow), transparent 45%),
+      radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.12), transparent 45%);
+    transition: background 0.6s ease;
+  }
+
+  @keyframes gridDrift {
+    0% { background-position: 0 0; }
+    100% { background-position: 28px 28px; }
+  }
+
+  /* ==========================================================================
+     LAYOUT CONTAINER
+     ========================================================================== */
+  .app-shell {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 18px 20px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  /* Glassmorphic Panel */
+  .panel {
+    background: var(--bg-panel);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+    position: relative;
+  }
+
+  /* ==========================================================================
+     TOP COMMAND BAR (Brand, Themes, Mode Switch, Audio)
+     ========================================================================== */
+  .top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 20px;
+    border-radius: var(--radius-lg);
+    background: rgba(10, 16, 28, 0.82);
+    border: 1px solid var(--border-subtle);
+    backdrop-filter: blur(18px);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .brand-logo {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid;
+    place-items: center;
+    font-size: 22px;
+    box-shadow: 0 0 22px var(--accent-glow);
+    transition: all 0.3s ease;
+  }
+
+  .brand-text h1 {
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: rgba(16, 185, 129, 0.15);
+    color: var(--emerald);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    text-transform: uppercase;
+  }
+
+  .live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--emerald);
+    box-shadow: 0 0 8px var(--emerald);
+    animation: pulseDot 1.6s infinite;
+  }
+
+  @keyframes pulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.75); }
+  }
+
+  .brand-sub {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  /* Theme Switcher Pills */
+  .theme-switcher {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    background: rgba(0, 0, 0, 0.35);
+    padding: 5px;
+    border-radius: 14px;
+    border: 1px solid var(--border-subtle);
+  }
+
+  .theme-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 7px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.2s ease;
+  }
+
+  .theme-btn:hover {
+    color: var(--text-main);
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .theme-btn.active {
+    background: var(--accent-bg);
+    color: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 14px var(--accent-glow);
+  }
+
+  /* Right Controls (Mode + Sound) */
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .btn {
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    color: var(--text-main);
+    font-family: var(--font-sans);
+    font-size: 0.84rem;
+    font-weight: 700;
+    padding: 10px 16px;
+    border-radius: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: all 0.18s ease;
+    user-select: none;
+  }
+
+  .btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    border-color: var(--border-bright);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #06101c;
+    border: none;
+    box-shadow: 0 4px 20px var(--accent-glow);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.1);
+    box-shadow: 0 6px 26px var(--accent-glow);
+  }
+
+  .btn-rush {
+    background: linear-gradient(135deg, #ff2e93, #f59e0b);
+    color: #fff;
+    border: none;
+    box-shadow: 0 4px 22px rgba(255, 46, 147, 0.35);
+  }
+
+  .btn-rush:hover:not(:disabled) {
+    filter: brightness(1.1);
+    box-shadow: 0 6px 28px rgba(255, 46, 147, 0.5);
+  }
+
+  .btn-icon {
+    padding: 10px;
+    width: 40px;
+    height: 40px;
+    font-size: 1.05rem;
+  }
+
+  /* ==========================================================================
+     LED MARQUEE "NOW SERVING" BOARD
+     ========================================================================== */
+  .led-board {
+    background: #05080f;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: var(--radius-md);
+    padding: 16px 22px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8), 0 8px 30px rgba(0, 0, 0, 0.4);
+  }
+
+  /* Subtle CRT/LED scanlines */
+  .led-board::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.22) 0px,
+      rgba(0, 0, 0, 0.22) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    pointer-events: none;
+  }
+
+  .led-left {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    z-index: 1;
+  }
+
+  .led-label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.18em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .split-flap {
+    font-family: var(--font-mono);
+    font-size: clamp(1.4rem, 3vw, 2.1rem);
+    font-weight: 800;
+    color: var(--accent);
+    text-shadow: 0 0 18px var(--accent-glow);
+    background: #0b1220;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 6px 16px;
+    border-radius: 10px;
+    min-width: 112px;
+    text-align: center;
+    position: relative;
+    transition: transform 0.2s ease;
+  }
+
+  .split-flap::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 1px;
+    background: rgba(0, 0, 0, 0.65);
+  }
+
+  .split-flap.flip {
+    animation: flapFlip 0.35s ease;
+  }
+
+  @keyframes flapFlip {
+    0% { transform: rotateX(0deg); }
+    50% { transform: rotateX(-75deg); }
+    100% { transform: rotateX(0deg); }
+  }
+
+  .led-guest-info h2 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #fff;
+  }
+
+  .led-guest-info p {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--accent-2);
+  }
+
+  /* Rush Hour HUD Banner inside LED Board */
+  .rush-hud {
+    display: none;
+    align-items: center;
+    gap: 14px;
+    z-index: 1;
+    flex-wrap: wrap;
+  }
+
+  .rush-hud.active {
+    display: flex;
+  }
+
+  .hud-pill {
+    font-family: var(--font-mono);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-bright);
+    padding: 8px 14px;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 82px;
+  }
+
+  .hud-pill span {
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+
+  .hud-pill strong {
+    font-size: 1.25rem;
+    color: #fff;
+  }
+
+  .hud-pill.timer strong {
+    color: var(--amber);
+  }
+
+  .hud-pill.combo strong {
+    color: var(--magenta);
+    text-shadow: 0 0 12px rgba(255, 46, 147, 0.6);
+  }
+
+  .btn-powerup {
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #041c13;
+    border: none;
+    font-weight: 800;
+    padding: 10px 15px;
+    box-shadow: 0 0 18px rgba(16, 185, 129, 0.4);
+  }
+
+  /* ==========================================================================
+     MAIN WORKSPACE GRID
+     ========================================================================== */
+  .workspace {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+
+  .left-col, .right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  /* ==========================================================================
+     VISUAL QUEUE STAGE (3 Counters + Animated Waiting Line)
+     ========================================================================== */
+  .stage-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .stage-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .kbd-hints {
+    display: flex;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+
+  kbd {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-bright);
+    border-radius: 5px;
+    padding: 1px 6px;
+    color: var(--text-main);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+  }
+
+  /* 3 Service Counters */
+  .counters-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  .counter-card {
+    background: rgba(8, 13, 24, 0.85);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 14px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.22s ease;
+  }
+
+  .counter-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px var(--accent-glow);
+  }
+
+  .counter-card.vip-counter {
+    border-color: rgba(245, 158, 11, 0.3);
+  }
+
+  .counter-card.vip-counter:hover {
+    border-color: var(--amber);
+    box-shadow: 0 8px 24px rgba(245, 158, 11, 0.25);
+  }
+
+  .counter-card.serving {
+    background: rgba(16, 28, 46, 0.92);
+    border-color: var(--accent-2);
+  }
+
+  .counter-card.burst {
+    animation: counterBurst 0.45s ease;
+  }
+
+  @keyframes counterBurst {
+    0% { box-shadow: 0 0 0 0 var(--accent); }
+    50% { box-shadow: 0 0 32px 6px var(--accent-glow); }
+    100% { box-shadow: 0 0 0 0 transparent; }
+  }
+
+  .counter-top {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .counter-tag {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-muted);
+  }
+
+  .vip-counter .counter-tag {
+    background: rgba(245, 158, 11, 0.16);
+    color: var(--amber);
+  }
+
+  /* Circular SVG Progress Ring */
+  .ring-wrap {
+    position: relative;
+    width: 68px;
+    height: 68px;
+    margin-bottom: 8px;
+    display: grid;
+    place-items: center;
+  }
+
+  .ring-svg {
+    position: absolute;
+    inset: 0;
+    transform: rotate(-90deg);
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.08);
+    stroke-width: 5;
+  }
+
+  .ring-fill {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 5;
+    stroke-linecap: round;
+    stroke-dasharray: 188.5;
+    stroke-dashoffset: 188.5;
+    transition: stroke-dashoffset 0.1s linear;
+  }
+
+  .vip-counter .ring-fill {
+    stroke: var(--amber);
+  }
+
+  .counter-avatar {
+    font-size: 1.7rem;
+    z-index: 1;
+    transition: transform 0.25s ease;
+  }
+
+  .counter-card.serving .counter-avatar {
+    animation: popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @keyframes popIn {
+    0% { transform: scale(0.4) translateY(15px); opacity: 0; }
+    100% { transform: scale(1) translateY(0); opacity: 1; }
+  }
+
+  .counter-guest-name {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .counter-status {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  /* Animated Waiting Line Stage */
+  .queue-stage {
+    background: rgba(5, 9, 17, 0.75);
+    border: 1px dashed rgba(255, 255, 255, 0.12);
+    border-radius: var(--radius-md);
+    padding: 16px;
+    min-height: 175px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .queue-stage.refresh-wave {
+    animation: refreshFlash 0.7s ease;
+  }
+
+  @keyframes refreshFlash {
+    0% { box-shadow: inset 0 0 0 0 rgba(16, 185, 129, 0.5); }
+    40% { box-shadow: inset 0 0 50px 10px rgba(16, 185, 129, 0.35); }
+    100% { box-shadow: inset 0 0 0 0 transparent; }
+  }
+
+  .stage-floor-label {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-dim);
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .avatars-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+  }
+
+  .guest-node {
+    background: rgba(20, 30, 48, 0.9);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 10px 12px;
+    width: 112px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    cursor: pointer;
+    transition: all 0.22s ease;
+    animation: guestBob 2.4s ease-in-out infinite;
+  }
+
+  .guest-node:nth-child(2n) { animation-delay: 0.3s; }
+  .guest-node:nth-child(3n) { animation-delay: 0.6s; }
+
+  @keyframes guestBob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+  }
+
+  .guest-node:hover {
+    border-color: var(--accent);
+    transform: translateY(-6px) scale(1.03);
+    z-index: 2;
+  }
+
+  .guest-node.vip {
+    border-color: rgba(245, 158, 11, 0.55);
+    background: linear-gradient(180deg, rgba(245, 158, 11, 0.14), rgba(20, 30, 48, 0.95));
+    box-shadow: 0 0 16px rgba(245, 158, 11, 0.15);
+  }
+
+  .vip-crown {
+    position: absolute;
+    top: -10px;
+    right: -6px;
+    font-size: 0.95rem;
+    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.8));
+  }
+
+  .guest-ticket {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+
+  .guest-node.vip .guest-ticket {
+    color: var(--amber);
+  }
+
+  .guest-emoji {
+    font-size: 1.65rem;
+    line-height: 1.1;
+    margin-bottom: 4px;
+  }
+
+  .guest-name {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #fff;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .guest-service {
+    font-size: 0.66rem;
+    color: var(--text-muted);
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Patience Bar (visible in Rush Hour) */
+  .patience-track {
+    width: 100%;
+    height: 5px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 99px;
+    margin-top: 7px;
+    overflow: hidden;
+    display: none;
+  }
+
+  body.rush-active .patience-track {
+    display: block;
+  }
+
+  .patience-fill {
+    height: 100%;
+    border-radius: 99px;
+    transition: width 0.2s linear, background-color 0.2s ease;
+  }
+
+  .empty-stage {
+    text-align: center;
+    padding: 34px 12px;
+    color: var(--text-muted);
+    font-size: 0.88rem;
+  }
+
+  .empty-stage span {
+    display: block;
+    font-size: 1.9rem;
+    margin-bottom: 6px;
+  }
+
+  /* ==========================================================================
+     TELEMETRY & LIVE CANVAS CHART
+     ========================================================================== */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .kpi-card {
+    background: rgba(8, 13, 24, 0.78);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 12px;
+  }
+
+  .kpi-label {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 600;
+  }
+
+  .kpi-value {
+    font-family: var(--font-mono);
+    font-size: 1.45rem;
+    font-weight: 800;
+    margin-top: 4px;
+    color: #fff;
+  }
+
+  .kpi-value.cyan { color: var(--cyan); }
+  .kpi-value.emerald { color: var(--emerald); }
+  .kpi-value.amber { color: var(--amber); }
+  .kpi-value.magenta { color: var(--magenta); }
+
+  .chart-wrap {
+    background: rgba(5, 9, 17, 0.75);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 12px;
+  }
+
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .chart-legend {
+    display: flex;
+    gap: 12px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+  }
+
+  .legend-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 4px;
+  }
+
+  #telemetryCanvas {
+    width: 100%;
+    height: 115px;
+    display: block;
+  }
+
+  /* ==========================================================================
+     RIGHT COLUMN: CHECK-IN FORM & QUICK ACTIONS
+     ========================================================================== */
+  .panel-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .panel-sub {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-bottom: 14px;
+  }
+
+  .form-group {
+    margin-bottom: 12px;
+  }
+
+  .form-group label {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+
+  .form-control {
+    width: 100%;
+    background: rgba(6, 10, 19, 0.9);
+    border: 1px solid var(--border-bright);
+    border-radius: 11px;
+    padding: 11px 13px;
+    color: #fff;
+    font-family: var(--font-sans);
+    font-size: 0.88rem;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .form-control:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+
+  .vip-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.25);
+    border-radius: 12px;
+    padding: 10px 13px;
+    margin-bottom: 14px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .vip-toggle-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--amber);
+  }
+
+  .switch {
+    width: 42px;
+    height: 24px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 99px;
+    position: relative;
+    transition: background 0.2s;
+  }
+
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.2s;
+  }
+
+  .vip-toggle.active .switch {
+    background: var(--amber);
+  }
+
+  .vip-toggle.active .switch::after {
+    transform: translateX(18px);
+  }
+
+  .action-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .full-btn {
+    width: 100%;
+  }
+
+  /* Compact Queue Roster List */
+  .roster-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 240px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+
+  .roster-list::-webkit-scrollbar {
+    width: 5px;
+  }
+  .roster-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 99px;
+  }
+
+  .roster-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: rgba(8, 13, 24, 0.72);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 9px 12px;
+    font-size: 0.82rem;
+  }
+
+  .roster-item.vip {
+    border-color: rgba(245, 158, 11, 0.35);
+  }
+
+  .roster-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .roster-id {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: var(--accent);
+    background: var(--accent-bg);
+    padding: 4px 7px;
+    border-radius: 7px;
+  }
+
+  .roster-item.vip .roster-id {
+    color: var(--amber);
+    background: rgba(245, 158, 11, 0.15);
+  }
+
+  .roster-meta {
+    min-width: 0;
+  }
+
+  .roster-meta strong {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .roster-meta small {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+  }
+
+  .roster-actions {
+    display: flex;
+    gap: 5px;
+  }
+
+  .mini-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    border-radius: 7px;
+    padding: 4px 7px;
+    font-size: 0.72rem;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .mini-btn:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .mini-btn.del:hover {
+    color: var(--danger);
+    border-color: rgba(239, 68, 68, 0.4);
+  }
+
+  /* ==========================================================================
+     FLOATING SCORE POPUPS & TOAST NOTIFICATIONS
+     ========================================================================== */
+  .float-pop {
+    position: fixed;
+    pointer-events: none;
+    font-family: var(--font-mono);
+    font-weight: 800;
+    font-size: 1rem;
+    color: var(--emerald);
+    text-shadow: 0 0 12px rgba(16, 185, 129, 0.8);
+    z-index: 999;
+    animation: floatUp 0.9s ease-out forwards;
+  }
+
+  @keyframes floatUp {
+    0% { opacity: 1; transform: translateY(0) scale(0.9); }
+    100% { opacity: 0; transform: translateY(-42px) scale(1.15); }
+  }
+
+  .toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 1000;
+  }
+
+  .toast {
+    background: rgba(12, 20, 36, 0.95);
+    border: 1px solid var(--accent);
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 12px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    animation: slideInToast 0.25s ease;
+  }
+
+  @keyframes slideInToast {
+    from { opacity: 0; transform: translateX(20px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  /* ==========================================================================
+     RUSH HOUR GRADE MODAL
+     ========================================================================== */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 7, 14, 0.82);
+    backdrop-filter: blur(10px);
+    display: none;
+    place-items: center;
+    z-index: 1200;
+    padding: 20px;
+  }
+
+  .modal-backdrop.open {
+    display: grid;
+  }
+
+  .modal-card {
+    background: #0d1526;
+    border: 1px solid var(--border-bright);
+    border-radius: 24px;
+    padding: 28px;
+    max-width: 440px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    animation: popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .grade-badge {
+    width: 86px;
+    height: 86px;
+    margin: 0 auto 14px;
+    border-radius: 22px;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-mono);
+    font-size: 3rem;
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #05101c;
+    box-shadow: 0 0 36px var(--accent-glow);
+  }
+
+  .modal-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 18px 0 22px;
+  }
+
+  .modal-stat {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 10px;
+  }
+
+  .modal-stat small {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+
+  .modal-stat strong {
+    font-family: var(--font-mono);
+    font-size: 1.2rem;
+    color: #fff;
+  }
+
+  /* ==========================================================================
+     RESPONSIVE BREAKPOINTS
+     ========================================================================== */
+  @media (max-width: 980px) {
+    .workspace {
+      grid-template-columns: 1fr;
+    }
+    .kpi-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .app-shell {
+      padding: 12px 12px 30px;
+    }
+    .counters-grid {
+      grid-template-columns: 1fr;
+    }
+    .kbd-hints {
+      display: none;
+    }
+    .top-bar {
+      padding: 12px;
+    }
+    .led-board {
+      padding: 14px;
+    }
+  }
+</style>
+</head>
+<body data-theme="cafe">
+  <div class="bg-grid"></div>
+  <div class="bg-glow"></div>
+
+  <div class="app-shell">
+    <!-- TOP COMMAND BAR -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-logo" id="brandLogo">☕</div>
+        <div class="brand-text">
+          <h1>QueueFlow Studio <span class="live-badge"><span class="live-dot"></span> LIVE</span></h1>
+          <div class="brand-sub" id="themeTagline">CYBER CAFÉ · NEON ESPRESSO TERMINAL</div>
+        </div>
+      </div>
+
+      <!-- 4 Instant World Themes -->
+      <nav class="theme-switcher" aria-label="World Themes">
+        <button class="theme-btn active" data-theme="cafe">☕ Cyber Café</button>
+        <button class="theme-btn" data-theme="space">🛸 Spaceport</button>
+        <button class="theme-btn" data-theme="club">🎧 Nightclub</button>
+        <button class="theme-btn" data-theme="diner">🍜 Arcade Diner</button>
+      </nav>
+
+      <!-- Mode & Sound Controls -->
+      <div class="top-actions">
+        <button class="btn btn-rush" id="rushToggleBtn">⚡ Launch Rush Hour</button>
+        <button class="btn btn-icon" id="soundToggleBtn" title="Toggle Sound Effects" aria-label="Toggle Sound">🔊</button>
+      </div>
+    </header>
+
+    <!-- LED MARQUEE "NOW SERVING" BOARD -->
+    <section class="led-board" aria-live="polite">
+      <div class="led-left">
+        <div>
+          <div class="led-label">NOW SERVING</div>
+          <div class="split-flap" id="ledTicket">---</div>
+        </div>
+        <div class="led-guest-info">
+          <h2 id="ledGuestName">Standby — Counters Open</h2>
+          <p id="ledGuestService">Press [SPACE] or click any counter to call next guest</p>
+        </div>
+      </div>
+
+      <!-- Rush Hour HUD (shown only during Rush Hour) -->
+      <div class="rush-hud" id="rushHud">
+        <div class="hud-pill timer">
+          <span>TIME</span>
+          <strong id="rushTimer">60s</strong>
+        </div>
+        <div class="hud-pill combo">
+          <span>COMBO</span>
+          <strong id="rushCombo">x1</strong>
+        </div>
+        <div class="hud-pill">
+          <span>SCORE</span>
+          <strong id="rushScore">0</strong>
+        </div>
+        <button class="btn btn-powerup" id="refreshPowerupBtn" title="Shortcut: R">☕ Free Refreshments</button>
+      </div>
+    </section>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="workspace">
+      <!-- LEFT COLUMN: VISUAL STAGE + TELEMETRY -->
+      <div class="left-col">
+        <!-- LIVE ANIMATED QUEUE STAGE -->
+        <section class="panel">
+          <div class="stage-header">
+            <div class="stage-title">⚡ Live Service Floor &amp; Counters</div>
+            <div class="kbd-hints">
+              <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Serve</span>
+              <span><kbd>Space</kbd> Call Next</span>
+            </div>
+          </div>
+
+          <!-- 3 Interactive Service Counters -->
+          <div class="counters-grid" id="countersGrid">
+            <!-- Rendered dynamically -->
+          </div>
+
+          <!-- Animated Waiting Line -->
+          <div class="queue-stage" id="queueStage">
+            <div class="stage-floor-label">
+              <span>WAITING LINE (CLICK GUEST TO PROMOTE VIP)</span>
+              <span id="stageQueueCount">0 IN LINE</span>
+            </div>
+            <div class="avatars-line" id="avatarsLine"></div>
+          </div>
+        </section>
+
+        <!-- TELEMETRY & LIVE CANVAS CHART -->
+        <section class="panel">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Waiting</div>
+              <div class="kpi-value cyan" id="kpiWaiting">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Served</div>
+              <div class="kpi-value emerald" id="kpiServed">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Avg Wait</div>
+              <div class="kpi-value amber" id="kpiAvgWait">0s</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label" id="kpiFourthLabel">Satisfaction</div>
+              <div class="kpi-value magenta" id="kpiFourthValue">100%</div>
+            </div>
+          </div>
+
+          <div class="chart-wrap">
+            <div class="chart-header">
+              <span>LIVE TELEMETRY STREAM</span>
+              <div class="chart-legend">
+                <span><i class="legend-dot" style="background:var(--cyan)"></i>Queue</span>
+                <span><i class="legend-dot" style="background:var(--emerald)"></i>Served/min</span>
+              </div>
+            </div>
+            <canvas id="telemetryCanvas"></canvas>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN: STUDIO CHECK-IN & QUEUE ROSTER -->
+      <div class="right-col">
+        <!-- CHECK-IN PANEL -->
+        <section class="panel">
+          <div class="panel-title">
+            <span>✨ Quick Check-In</span>
+            <button class="btn" id="callNextBtn" style="padding: 6px 12px; font-size: 0.78rem;">📣 Call Next</button>
+          </div>
+          <p class="panel-sub">Add a guest to the live floor or jump the line with VIP Priority.</p>
+
+          <form id="checkInForm">
+            <div class="form-group">
+              <label for="guestNameInput">Guest Name</label>
+              <input id="guestNameInput" class="form-control" type="text" placeholder="e.g., Nova Chen" maxlength="32" required>
+            </div>
+
+            <div class="form-group">
+              <label for="serviceSelect">Service Category</label>
+              <select id="serviceSelect" class="form-control"></select>
+            </div>
+
+            <div class="vip-toggle" id="vipToggle" role="switch" aria-checked="false" tabindex="0">
+              <div class="vip-toggle-left">👑 VIP Priority Pass</div>
+              <div class="switch"></div>
+            </div>
+
+            <button type="submit" class="btn btn-primary full-btn">＋ Add Guest to Queue</button>
+          </form>
+
+          <div class="action-row">
+            <button class="btn" id="populateBtn">🎲 Auto-Fill (+4)</button>
+            <button class="btn" id="clearQueueBtn" style="color: var(--danger);">🗑 Clear Floor</button>
+          </div>
+        </section>
+
+        <!-- QUEUE ROSTER LIST -->
+        <section class="panel">
+          <div class="panel-title">
+            <span>📋 Queue Roster</span>
+            <span style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted);" id="rosterCount">0 waiting</span>
+          </div>
+          <p class="panel-sub">Fast-track any guest to VIP or remove them from the line.</p>
+          <div class="roster-list" id="rosterList"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- TOAST NOTIFICATIONS -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- RUSH HOUR EFFICIENCY GRADE MODAL -->
+  <div class="modal-backdrop" id="gradeModal">
+    <div class="modal-card">
+      <div class="grade-badge" id="modalGrade">S</div>
+      <h2 id="modalTitle">Rush Hour Complete!</h2>
+      <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 4px;" id="modalSubtitle">Peak efficiency achieved under pressure.</p>
+
+      <div class="modal-stats">
+        <div class="modal-stat">
+          <small>Total Score</small>
+          <strong id="statScore">0</strong>
+        </div>
+        <div class="modal-stat">
+          <small>Guests Served</small>
+          <strong id="statServed">0</strong>
+        </div>
+        <div class="modal-stat">
+          <small>Max Combo</small>
+          <strong id="statCombo">x1</strong>
+        </div>
+        <div class="modal-stat">
+          <small>Walkouts</small>
+          <strong id="statWalkouts">0</strong>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button class="btn btn-rush" id="playAgainBtn">⚡ Play Again</button>
+        <button class="btn" id="backToStudioBtn">Back to Studio</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ==========================================================================
+     1. WORLD THEMES CONFIGURATION
+     ========================================================================== */
+  const THEMES = {
+    cafe: {
+      name: 'Cyber Café',
+      logo: '☕',
+      tagline: 'CYBER CAFÉ · NEON ESPRESSO TERMINAL',
+      services: ['Espresso', 'Matcha', 'Nitro Cold Brew', 'Pastry VIP'],
+      counterNames: ['Barista 01', 'Express Brew', 'VIP Roastery'],
+      names: ['Kai', 'Luna', 'Milo', 'Zara', 'Devon', 'Sora', 'Aria', 'Toby', 'Nia', 'Theo', 'Chloe', 'Juno'],
+      avatars: ['🧑‍💻', '👩‍🎨', '🧑‍🚀', '🧔', '👩', '🧑', '😎', '🤓']
+    },
+    space: {
+      name: 'Spaceport Customs',
+      logo: '🛸',
+      tagline: 'SPACEPORT CUSTOMS · ORBITAL GATEWAY 09',
+      services: ['Warp Visa', 'Droid Scan', 'Cargo Clearance', 'Galactic VIP'],
+      counterNames: ['Gate Alpha', 'Fast-Track', 'Diplomat VIP'],
+      names: ['Cmdr. Pax', 'Lyra-7', 'Zeph', 'Orion', 'Vega', 'Nova', 'Cyrus', 'Astra', 'Kael', 'Ripley'],
+      avatars: ['👩‍🚀', '👽', '🤖', '🧑‍🚀', '👾', '🛸']
+    },
+    club: {
+      name: 'Neon Nightclub',
+      logo: '🎧',
+      tagline: 'NEON NIGHTCLUB · VELVET ROPE CONTROL',
+      services: ['General Entry', 'Bottle Service', 'Backstage Pass', 'DJ Guestlist'],
+      counterNames: ['Main Rope', 'Guestlist', 'VIP Lounge'],
+      names: ['DJ Vex', 'Sasha', 'Rico', 'Bianca', 'Mateo', 'Jade', 'Dante', 'Kira', 'Enzo', 'Mila'],
+      avatars: ['🕺', '💃', '🕶️', '🎧', '✨', '🎸']
+    },
+    diner: {
+      name: 'Arcade Diner',
+      logo: '🍜',
+      tagline: 'ARCADE DINER · MIDNIGHT NOODLE BAR',
+      services: ['Ramen Bowl', 'Gyoza Combo', 'Boba Rush', 'High-Score VIP'],
+      counterNames: ['Noodle Bar', 'Boba Express', 'Boss Booth'],
+      names: ['Kenji', 'Yuki', 'Pixel', 'Sam', 'Hana', 'Ren', 'Momo', 'Axel', 'Taro', 'Kiko'],
+      avatars: ['👾', '🕹️', '🍜', '🧑‍🍳', '😎', '🦊']
+    }
+  };
+
+  /* ==========================================================================
+     2. WEB AUDIO API SYNTHESIZER (Zero External Assets)
+     ========================================================================== */
+  const Sound = {
+    ctx: null,
+    muted: false,
+    init() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
+    },
+    tone(freq, duration, type = 'sine', vol = 0.12, delay = 0) {
+      if (this.muted) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    },
+    dingDong() {
+      this.tone(659.25, 0.28, 'sine', 0.14, 0);     // E5
+      this.tone(523.25, 0.45, 'sine', 0.14, 0.16);  // C5
+    },
+    pop() {
+      this.tone(440, 0.09, 'triangle', 0.1, 0);
+      this.tone(660, 0.08, 'sine', 0.08, 0.04);
+    },
+    combo(mult) {
+      const base = 523.25 + Math.min(mult, 6) * 55;
+      this.tone(base, 0.15, 'triangle', 0.12, 0);
+      this.tone(base * 1.25, 0.22, 'sine', 0.12, 0.08);
+    },
+    alert() {
+      this.tone(310, 0.14, 'sawtooth', 0.05, 0);
+    },
+    powerup() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        this.tone(f, 0.25, 'sine', 0.1, i * 0.06);
+      });
+    },
+    finish() {
+      [440, 554.37, 659.25, 880].forEach((f, i) => {
+        this.tone(f, 0.4, 'triangle', 0.12, i * 0.09);
+      });
+    }
+  };
+
+  /* ==========================================================================
+     3. APPLICATION STATE
+     ========================================================================== */
+  const state = {
+    theme: 'cafe',
+    nextTicketNum: 101,
+    queue: [],
+    counters: [
+      { id: 1, type: 'Standard', vipOnly: false, guest: null, progress: 0, duration: 2800 },
+      { id: 2, type: 'Express',  vipOnly: false, guest: null, progress: 0, duration: 2100 },
+      { id: 3, type: 'VIP',      vipOnly: true,  guest: null, progress: 0, duration: 1900 }
+    ],
+    vipToggle: false,
+    servedTotal: 0,
+    waitTimes: [],
+    satisfaction: 100,
+
+    // Rush Hour State
+    rushActive: false,
+    rushTimeLeft: 60,
+    rushScore: 0,
+    rushCombo: 1,
+    rushMaxCombo: 1,
+    rushServed: 0,
+    rushWalkouts: 0,
+    rushSpawnAcc: 0,
+    powerupCooldown: 0,
+    lastAlertTime: 0,
+
+    // Telemetry History (last 24 ticks)
+    historyQueue: Array(24).fill(0),
+    historyThroughput: Array(24).fill(0),
+    recentServedWindow: 0
+  };
+
+  /* ==========================================================================
+     4. DOM REFERENCES
+     ========================================================================== */
+  const $ = id => document.getElementById(id);
+  const dom = {
+    brandLogo: $('brandLogo'),
+    themeTagline: $('themeTagline'),
+    serviceSelect: $('serviceSelect'),
+    guestNameInput: $('guestNameInput'),
+    vipToggle: $('vipToggle'),
+    checkInForm: $('checkInForm'),
+    countersGrid: $('countersGrid'),
+    avatarsLine: $('avatarsLine'),
+    queueStage: $('queueStage'),
+    stageQueueCount: $('stageQueueCount'),
+    rosterList: $('rosterList'),
+    rosterCount: $('rosterCount'),
+    ledTicket: $('ledTicket'),
+    ledGuestName: $('ledGuestName'),
+    ledGuestService: $('ledGuestService'),
+    kpiWaiting: $('kpiWaiting'),
+    kpiServed: $('kpiServed'),
+    kpiAvgWait: $('kpiAvgWait'),
+    kpiFourthLabel: $('kpiFourthLabel'),
+    kpiFourthValue: $('kpiFourthValue'),
+    rushToggleBtn: $('rushToggleBtn'),
+    rushHud: $('rushHud'),
+    rushTimer: $('rushTimer'),
+    rushCombo: $('rushCombo'),
+    rushScore: $('rushScore'),
+    refreshPowerupBtn: $('refreshPowerupBtn'),
+    soundToggleBtn: $('soundToggleBtn'),
+    callNextBtn: $('callNextBtn'),
+    populateBtn: $('populateBtn'),
+    clearQueueBtn: $('clearQueueBtn'),
+    toastContainer: $('toastContainer'),
+    gradeModal: $('gradeModal'),
+    modalGrade: $('modalGrade'),
+    modalTitle: $('modalTitle'),
+    modalSubtitle: $('modalSubtitle'),
+    statScore: $('statScore'),
+    statServed: $('statServed'),
+    statCombo: $('statCombo'),
+    statWalkouts: $('statWalkouts'),
+    playAgainBtn: $('playAgainBtn'),
+    backToStudioBtn: $('backToStudioBtn'),
+    canvas: $('telemetryCanvas')
+  };
+
+  /* ==========================================================================
+     5. UTILITY HELPERS
+     ========================================================================== */
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+  }
+
+  function showToast(msg) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    dom.toastContainer.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateX(20px)';
+      el.style.transition = 'all 0.25s ease';
+      setTimeout(() => el.remove(), 260);
+    }, 2400);
+  }
+
+  function spawnFloatingScore(text, x, y, color = '#10b981') {
+    const el = document.createElement('div');
+    el.className = 'float-pop';
+    el.textContent = text;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.style.color = color;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 920);
+  }
+
+  function randomItem(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  /* ==========================================================================
+     6. THEME MANAGEMENT
+     ========================================================================== */
+  function applyTheme(themeKey) {
+    if (!THEMES[themeKey]) return;
+    state.theme = themeKey;
+    document.body.setAttribute('data-theme', themeKey);
+    const t = THEMES[themeKey];
+
+    dom.brandLogo.textContent = t.logo;
+    dom.themeTagline.textContent = t.tagline;
+
+    // Update service dropdown
+    dom.serviceSelect.innerHTML = t.services
+      .map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
+      .join('');
+
+    // Update active button state
+    document.querySelectorAll('.theme-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.theme === themeKey);
+    });
+
+    renderCounters();
+    showToast(`World switched to ${t.name} ${t.logo}`);
+  }
+
+  /* ==========================================================================
+     7. QUEUE OPERATIONS
+     ========================================================================== */
+  function createGuest({ name, service, vip = false }) {
+    const t = THEMES[state.theme];
+    const guest = {
+      id: state.nextTicketNum++,
+      ticket: `${vip ? 'V' : 'Q'}-${state.nextTicketNum - 1}`,
+      name: name || randomItem(t.names),
+      service: service || randomItem(t.services),
+      avatar: randomItem(t.avatars),
+      vip: Boolean(vip),
+      joinedAt: Date.now(),
+      patience: 100 // 0..100 used in Rush Hour
+    };
+
+    // VIPs jump ahead of standard guests, preserving VIP FIFO order
+    if (guest.vip) {
+      let insertIdx = state.queue.findIndex(g => !g.vip);
+      if (insertIdx === -1) state.queue.push(guest);
+      else state.queue.splice(insertIdx, 0, guest);
+    } else {
+      state.queue.push(guest);
+    }
+
+    Sound.pop();
+    renderAll();
+    return guest;
+  }
+
+  function promoteGuestToVip(guestId) {
+    const idx = state.queue.findIndex(g => g.id === guestId);
+    if (idx === -1) return;
+    const [guest] = state.queue.splice(idx, 1);
+    if (guest.vip) {
+      // Put back where it was
+      state.queue.splice(idx, 0, guest);
+      return;
+    }
+    guest.vip = true;
+    guest.ticket = `V-${guest.id}`;
+    let insertIdx = state.queue.findIndex(g => !g.vip);
+    if (insertIdx === -1) state.queue.push(guest);
+    else state.queue.splice(insertIdx, 0, guest);
+    Sound.pop();
+    showToast(`👑 ${guest.name} upgraded to VIP Priority!`);
+    renderAll();
+  }
+
+  function removeGuest(guestId) {
+    const idx = state.queue.findIndex(g => g.id === guestId);
+    if (idx === -1) return;
+    const [removed] = state.queue.splice(idx, 1);
+    showToast(`Removed ${removed.name} from queue.`);
+    renderAll();
+  }
+
+  function callNextToCounter(counterIndex) {
+    const counter = state.counters[counterIndex];
+    if (!counter) return;
+
+    if (counter.guest) {
+      showToast(`Counter ${counter.id} is currently busy!`);
+      return;
+    }
+
+    if (state.queue.length === 0) {
+      showToast('No guests waiting in line.');
+      return;
+    }
+
+    // Counter 3 (VIP) prioritizes VIP guests first, falls back to front of line
+    let guestIdx = 0;
+    if (counter.vipOnly) {
+      const vipIdx = state.queue.findIndex(g => g.vip);
+      guestIdx = vipIdx !== -1 ? vipIdx : 0;
+    }
+
+    const [guest] = state.queue.splice(guestIdx, 1);
+    counter.guest = guest;
+    counter.progress = 0;
+
+    // Track wait time
+    const waitSec = Math.max(1, Math.round((Date.now() - guest.joinedAt) / 1000));
+    state.waitTimes.push(waitSec);
+    if (state.waitTimes.length > 30) state.waitTimes.shift();
+
+    // Update LED Marquee with flip animation
+    dom.ledTicket.textContent = guest.ticket;
+    dom.ledTicket.classList.remove('flip');
+    void dom.ledTicket.offsetWidth;
+    dom.ledTicket.classList.add('flip');
+    dom.ledGuestName.textContent = `${guest.avatar} ${guest.name}${guest.vip ? ' 👑' : ''}`;
+    dom.ledGuestService.textContent = `PROCEED TO COUNTER ${counter.id} · ${guest.service.toUpperCase()}`;
+
+    // Rush Hour scoring & combo
+    if (state.rushActive) {
+      const patienceBonus = Math.round(guest.patience * 0.5);
+      const vipBonus = guest.vip ? 50 : 0;
+      const earned = (100 + patienceBonus + vipBonus) * state.rushCombo;
+      state.rushScore += earned;
+      state.rushServed++;
+      state.rushCombo = Math.min(5, state.rushCombo + 1);
+      if (state.rushCombo > state.rushMaxCombo) state.rushMaxCombo = state.rushCombo;
+
+      // Floating score popup near counter
+      const cardEl = dom.countersGrid.children[counterIndex];
+      if (cardEl) {
+        const rect = cardEl.getBoundingClientRect();
+        spawnFloatingScore(`+${earned} (x${state.rushCombo})`, rect.left + rect.width / 2 - 40, rect.top, '#00f0ff');
+      }
+      Sound.combo(state.rushCombo);
+    } else {
+      Sound.dingDong();
+    }
+
+    renderAll();
+
+    // Trigger burst animation on counter card
+    const cardEl = dom.countersGrid.children[counterIndex];
+    if (cardEl) {
+      cardEl.classList.remove('burst');
+      void cardEl.offsetWidth;
+      cardEl.classList.add('burst');
+    }
+  }
+
+  function callNextAuto() {
+    // Prefer VIP counter if front guest is VIP and counter 3 is open
+    if (state.queue.length > 0 && state.queue[0].vip && !state.counters[2].guest) {
+      callNextToCounter(2);
+      return;
+    }
+    const openIdx = state.counters.findIndex(c => !c.guest);
+    if (openIdx === -1) {
+      showToast('All 3 counters are currently serving!');
+      return;
+    }
+    callNextToCounter(openIdx);
+  }
+
+  /* ==========================================================================
+     8. RUSH HOUR MINI-GAME ENGINE
+     ========================================================================== */
+  function startRushHour() {
+    state.rushActive = true;
+    state.rushTimeLeft = 60;
+    state.rushScore = 0;
+    state.rushCombo = 1;
+    state.rushMaxCombo = 1;
+    state.rushServed = 0;
+    state.rushWalkouts = 0;
+    state.rushSpawnAcc = 0;
+    state.powerupCooldown = 0;
+    state.satisfaction = 100;
+
+    // Clear counters and seed 3 fresh guests
+    state.counters.forEach(c => { c.guest = null; c.progress = 0; });
+    state.queue = [];
+    for (let i = 0; i < 3; i++) {
+      createGuest({ vip: i === 0 });
+    }
+
+    document.body.classList.add('rush-active');
+    dom.rushHud.classList.add('active');
+    dom.rushToggleBtn.textContent = '⏹ Stop Rush Hour';
+    dom.kpiFourthLabel.textContent = 'Combo Streak';
+    dom.gradeModal.classList.remove('open');
+
+    Sound.powerup();
+    showToast('⚡ RUSH HOUR LIVE! Press [1], [2], [3] to serve fast!');
+    renderAll();
+  }
+
+  function stopRushHour(showSummary = false) {
+    state.rushActive = false;
+    document.body.classList.remove('rush-active');
+    dom.rushHud.classList.remove('active');
+    dom.rushToggleBtn.textContent = '⚡ Launch Rush Hour';
+    dom.kpiFourthLabel.textContent = 'Satisfaction';
+
+    if (showSummary) {
+      Sound.finish();
+      let grade = 'C';
+      let subtitle = 'Keep practicing those counter shortcuts!';
+      if (state.rushScore >= 4500 && state.rushWalkouts <= 1) {
+        grade = 'S';
+        subtitle = 'Legendary flow master! Zero bottlenecks.';
+      } else if (state.rushScore >= 2800) {
+        grade = 'A';
+        subtitle = 'Impressive speed and crowd control!';
+      } else if (state.rushScore >= 1400) {
+        grade = 'B';
+        subtitle = 'Solid shift! Watch those patience bars.';
+      }
+
+      dom.modalGrade.textContent = grade;
+      dom.modalTitle.textContent = `Rush Hour Complete — Grade ${grade}`;
+      dom.modalSubtitle.textContent = subtitle;
+      dom.statScore.textContent = state.rushScore.toLocaleString();
+      dom.statServed.textContent = state.rushServed;
+      dom.statCombo.textContent = `x${state.rushMaxCombo}`;
+      dom.statWalkouts.textContent = state.rushWalkouts;
+      dom.gradeModal.classList.add('open');
+    }
+
+    renderAll();
+  }
+
+  function triggerRefreshmentsPowerup() {
+    if (!state.rushActive || state.powerupCooldown > 0) return;
+    state.powerupCooldown = 15;
+    state.queue.forEach(g => {
+      g.patience = Math.min(100, g.patience + 35);
+    });
+    Sound.powerup();
+    dom.queueStage.classList.remove('refresh-wave');
+    void dom.queueStage.offsetWidth;
+    dom.queueStage.classList.add('refresh-wave');
+    showToast('☕ Free Refreshments! +35% patience restored to everyone!');
+    renderAll();
+  }
+
+  /* ==========================================================================
+     9. RENDERING FUNCTIONS
+     ========================================================================== */
+  function renderCounters() {
+    const t = THEMES[state.theme];
+    const circumference = 188.5;
+
+    dom.countersGrid.innerHTML = state.counters.map((c, idx) => {
+      const offset = circumference - (c.progress / 100) * circumference;
+      const isServing = Boolean(c.guest);
+      return `
+        <div class="counter-card ${c.vipOnly ? 'vip-counter' : ''} ${isServing ? 'serving' : ''}" data-counter="${idx}">
+          <div class="counter-top">
+            <span class="counter-tag">${c.vipOnly ? '👑 VIP' : t.counterNames[idx]}</span>
+            <kbd>${c.id}</kbd>
+          </div>
+          <div class="ring-wrap">
+            <svg class="ring-svg" viewBox="0 0 68 68">
+              <circle class="ring-bg" cx="34" cy="34" r="30"></circle>
+              <circle class="ring-fill" cx="34" cy="34" r="30" style="stroke-dashoffset: ${isServing ? offset : circumference}"></circle>
+            </svg>
+            <div class="counter-avatar">${isServing ? c.guest.avatar : '🟢'}</div>
+          </div>
+          <div class="counter-guest-name">${isServing ? escapeHtml(c.guest.name) : 'Counter Open'}</div>
+          <div class="counter-status">${isServing ? `${c.guest.ticket} · ${Math.round(c.progress)}%` : 'Click to Call Next'}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderStageAndRoster() {
+    dom.stageQueueCount.textContent = `${state.queue.length} IN LINE`;
+    dom.rosterCount.textContent = `${state.queue.length} waiting`;
+
+    if (state.queue.length === 0) {
+      dom.avatarsLine.innerHTML = `
+        <div class="empty-stage" style="width:100%">
+          <span>✨</span>
+          The floor is clear! Add a guest or launch Rush Hour.
+        </div>`;
+      dom.rosterList.innerHTML = `<div class="empty-stage" style="padding:18px 0">No guests waiting.</div>`;
+      return;
+    }
+
+    // Visual Avatar Stage
+    dom.avatarsLine.innerHTML = state.queue.map(g => {
+      let mood = '😊';
+      let barColor = 'var(--emerald)';
+      if (state.rushActive) {
+        if (g.patience < 35) { mood = '😤'; barColor = 'var(--danger)'; }
+        else if (g.patience < 65) { mood = '😐'; barColor = 'var(--amber)'; }
+      }
+      return `
+        <div class="guest-node ${g.vip ? 'vip' : ''}" data-promote="${g.id}" title="Click to promote to VIP">
+          ${g.vip ? '<div class="vip-crown">👑</div>' : ''}
+          <div class="guest-ticket">${g.ticket} ${state.rushActive ? mood : ''}</div>
+          <div class="guest-emoji">${g.avatar}</div>
+          <div class="guest-name">${escapeHtml(g.name)}</div>
+          <div class="guest-service">${escapeHtml(g.service)}</div>
+          <div class="patience-track">
+            <div class="patience-fill" style="width:${Math.max(0, g.patience)}%; background:${barColor}"></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    // Compact Roster List
+    dom.rosterList.innerHTML = state.queue.map(g => `
+      <div class="roster-item ${g.vip ? 'vip' : ''}">
+        <div class="roster-left">
+          <span class="roster-id">${g.ticket}</span>
+          <div class="roster-meta">
+            <strong>${g.avatar} ${escapeHtml(g.name)} ${g.vip ? '👑' : ''}</strong>
+            <small>${escapeHtml(g.service)}</small>
+          </div>
+        </div>
+        <div class="roster-actions">
+          ${!g.vip ? `<button class="mini-btn" data-promote="${g.id}" title="Promote to VIP">👑</button>` : ''}
+          <button class="mini-btn del" data-remove="${g.id}" title="Remove">✕</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function renderTelemetry() {
+    dom.kpiWaiting.textContent = state.queue.length;
+    dom.kpiServed.textContent = state.servedTotal;
+
+    const avgWait = state.waitTimes.length
+      ? Math.round(state.waitTimes.reduce((a, b) => a + b, 0) / state.waitTimes.length)
+      : 0;
+    dom.kpiAvgWait.textContent = `${avgWait}s`;
+
+    if (state.rushActive) {
+      dom.kpiFourthValue.textContent = `x${state.rushCombo}`;
+      dom.rushTimer.textContent = `${Math.ceil(state.rushTimeLeft)}s`;
+      dom.rushCombo.textContent = `x${state.rushCombo}`;
+      dom.rushScore.textContent = state.rushScore.toLocaleString();
+
+      if (state.powerupCooldown > 0) {
+        dom.refreshPowerupBtn.disabled = true;
+        dom.refreshPowerupBtn.textContent = `☕ Cooldown (${Math.ceil(state.powerupCooldown)}s)`;
+      } else {
+        dom.refreshPowerupBtn.disabled = false;
+        dom.refreshPowerupBtn.textContent = '☕ Free Refreshments';
+      }
+    } else {
+      dom.kpiFourthValue.textContent = `${Math.max(0, Math.round(state.satisfaction))}%`;
+    }
+  }
+
+  function renderAll() {
+    renderCounters();
+    renderStageAndRoster();
+    renderTelemetry();
+  }
+
+  /* ==========================================================================
+     10. LIVE CANVAS TELEMETRY CHART
+     ========================================================================== */
+  function drawTelemetryChart() {
+    const canvas = dom.canvas;
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+
+    const w = rect.width;
+    const h = rect.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle horizontal grid lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i <= 3; i++) {
+      const y = (h / 4) * i;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    const maxVal = Math.max(8, ...state.historyQueue, ...state.historyThroughput);
+
+    const drawSeries = (data, color, fillGradient) => {
+      const stepX = w / (data.length - 1);
+      ctx.beginPath();
+      data.forEach((val, i) => {
+        const x = i * stepX;
+        const y = h - 8 - ((val / maxVal) * (h - 18));
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      if (fillGradient) {
+        ctx.lineTo(w, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, 'rgba(0, 240, 255, 0.25)');
+        grad.addColorStop(1, 'rgba(0, 240, 255, 0.0)');
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
+    };
+
+    drawSeries(state.historyQueue, '#00f0ff', true);
+    drawSeries(state.historyThroughput, '#10b981', false);
+  }
+
+  /* ==========================================================================
+     11. MAIN SIMULATION LOOP (Counters + Rush Hour + Telemetry)
+     ========================================================================== */
+  let lastFrame = performance.now();
+  let telemetryAcc = 0;
+
+  function tick(now) {
+    const dt = Math.min(100, now - lastFrame); // ms
+    lastFrame = now;
+    const dtSec = dt / 1000;
+
+    let needsRender = false;
+
+    // 1. Advance active counters
+    state.counters.forEach((c, idx) => {
+      if (c.guest) {
+        c.progress += (dt / c.duration) * 100;
+        if (c.progress >= 100) {
+          c.guest = null;
+          c.progress = 0;
+          state.servedTotal++;
+          state.recentServedWindow++;
+          needsRender = true;
+        } else {
+          // Lightweight DOM update for progress ring
+          const card = dom.countersGrid.children[idx];
+          if (card) {
+            const ring = card.querySelector('.ring-fill');
+            const status = card.querySelector('.counter-status');
+            if (ring) ring.style.strokeDashoffset = 188.5 - (c.progress / 100) * 188.5;
+            if (status) status.textContent = `${c.guest.ticket} · ${Math.round(c.progress)}%`;
+          }
+        }
+      }
+    });
+
+    // 2. Rush Hour Simulation Logic
+    if (state.rushActive) {
+      state.rushTimeLeft -= dtSec;
+      if (state.powerupCooldown > 0) {
+        state.powerupCooldown = Math.max(0, state.powerupCooldown - dtSec);
+      }
+
+      // Escalating arrival rate as timer counts down
+      const spawnInterval = Math.max(1.3, 3.2 - ((60 - state.rushTimeLeft) / 60) * 1.7);
+      state.rushSpawnAcc += dtSec;
+      if (state.rushSpawnAcc >= spawnInterval && state.queue.length < 14) {
+        state.rushSpawnAcc = 0;
+        createGuest({ vip: Math.random() < 0.25 });
+      }
+
+      // Drain patience
+      let lowPatienceDetected = false;
+      for (let i = state.queue.length - 1; i >= 0; i--) {
+        const g = state.queue[i];
+        const drainRate = g.vip ? 6.8 : 5.2;
+        g.patience -= drainRate * dtSec;
+        if (g.patience < 28 && g.patience > 0) lowPatienceDetected = true;
+
+        if (g.patience <= 0) {
+          state.queue.splice(i, 1);
+          state.rushWalkouts++;
+          state.rushCombo = 1;
+          state.satisfaction = Math.max(0, state.satisfaction - 12);
+          showToast(`😤 ${g.name} lost patience and walked out! Combo reset.`);
+          needsRender = true;
+        }
+      }
+
+      if (lowPatienceDetected && now - state.lastAlertTime > 2800) {
+        state.lastAlertTime = now;
+        Sound.alert();
+      }
+
+      if (state.rushTimeLeft <= 0) {
+        state.rushTimeLeft = 0;
+        stopRushHour(true);
+      } else {
+        needsRender = true;
+      }
+    }
+
+    // 3. Telemetry Chart Sampling (every 1.5s)
+    telemetryAcc += dtSec;
+    if (telemetryAcc >= 1.5) {
+      telemetryAcc = 0;
+      state.historyQueue.push(state.queue.length);
+      state.historyQueue.shift();
+      state.historyThroughput.push(state.recentServedWindow * 4);
+      state.historyThroughput.shift();
+      state.recentServedWindow = 0;
+      drawTelemetryChart();
+    }
+
+    if (needsRender) {
+      renderAll();
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  /* ==========================================================================
+     12. EVENT LISTENERS & KEYBOARD SHORTCUTS
+     ========================================================================== */
+  // Theme Switcher
+  document.querySelectorAll('.theme-btn').forEach(btn => {
+    btn.addEventListener('click', () => applyTheme(btn.dataset.theme));
+  });
+
+  // Sound Mute Toggle
+  dom.soundToggleBtn.addEventListener('click', () => {
+    Sound.muted = !Sound.muted;
+    dom.soundToggleBtn.textContent = Sound.muted ? '🔇' : '🔊';
+    showToast(Sound.muted ? 'Sound effects muted' : 'Sound effects enabled');
+  });
+
+  // VIP Toggle
+  const toggleVip = () => {
+    state.vipToggle = !state.vipToggle;
+    dom.vipToggle.classList.toggle('active', state.vipToggle);
+    dom.vipToggle.setAttribute('aria-checked', String(state.vipToggle));
+  };
+  dom.vipToggle.addEventListener('click', toggleVip);
+  dom.vipToggle.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleVip(); }
+  });
+
+  // Check-In Form Submit
+  dom.checkInForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const name = dom.guestNameInput.value.trim();
+    if (!name) return;
+    createGuest({
+      name,
+      service: dom.serviceSelect.value,
+      vip: state.vipToggle
+    });
+    dom.guestNameInput.value = '';
+    showToast(`Added ${name} to the live floor.`);
+  });
+
+  // Counter Clicks (Event Delegation)
+  dom.countersGrid.addEventListener('click', e => {
+    const card = e.target.closest('.counter-card');
+    if (!card) return;
+    callNextToCounter(Number(card.dataset.counter));
+  });
+
+  // Stage & Roster Clicks (Promote VIP / Remove)
+  const handleGuestAction = e => {
+    const promoteEl = e.target.closest('[data-promote]');
+    if (promoteEl) {
+      promoteGuestToVip(Number(promoteEl.dataset.promote));
+      return;
+    }
+    const removeEl = e.target.closest('[data-remove]');
+    if (removeEl) {
+      removeGuest(Number(removeEl.dataset.remove));
+    }
+  };
+  dom.avatarsLine.addEventListener('click', handleGuestAction);
+  dom.rosterList.addEventListener('click', handleGuestAction);
+
+  // Quick Action Buttons
+  dom.callNextBtn.addEventListener('click', callNextAuto);
+
+  dom.populateBtn.addEventListener('click', () => {
+    for (let i = 0; i < 4; i++) {
+      createGuest({ vip: i === 0 });
+    }
+    showToast('🎲 Auto-populated 4 sample guests.');
+  });
+
+  dom.clearQueueBtn.addEventListener('click', () => {
+    state.queue = [];
+    state.counters.forEach(c => { c.guest = null; c.progress = 0; });
+    dom.ledTicket.textContent = '---';
+    dom.ledGuestName.textContent = 'Standby — Counters Open';
+    dom.ledGuestService.textContent = 'Floor cleared and ready for new arrivals';
+    renderAll();
+    showToast('Floor cleared.');
+  });
+
+  // Rush Hour Controls
+  dom.rushToggleBtn.addEventListener('click', () => {
+    if (state.rushActive) stopRushHour(false);
+    else startRushHour();
+  });
+
+  dom.refreshPowerupBtn.addEventListener('click', triggerRefreshmentsPowerup);
+  dom.playAgainBtn.addEventListener('click', startRushHour);
+  dom.backToStudioBtn.addEventListener('click', () => dom.gradeModal.classList.remove('open'));
+
+  // Keyboard Shortcuts
+  window.addEventListener('keydown', e => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+    if (e.key === '1') callNextToCounter(0);
+    else if (e.key === '2') callNextToCounter(1);
+    else if (e.key === '3') callNextToCounter(2);
+    else if (e.code === 'Space') {
+      e.preventDefault();
+      callNextAuto();
+    } else if (e.key.toLowerCase() === 'r' && state.rushActive) {
+      triggerRefreshmentsPowerup();
+    }
+  });
+
+  window.addEventListener('resize', drawTelemetryChart);
+
+  /* ==========================================================================
+     13. INITIALIZATION
+     ========================================================================== */
+  applyTheme('cafe');
+  // Seed initial guests so the floor looks alive immediately
+  createGuest({ name: 'Nova Chen', service: 'Pastry VIP', vip: true });
+  createGuest({ name: 'Kai Mercer', service: 'Nitro Cold Brew', vip: false });
+  createGuest({ name: 'Luna Park', service: 'Matcha', vip: false });
+  drawTelemetryChart();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
